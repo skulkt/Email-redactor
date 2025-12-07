@@ -1,6 +1,13 @@
+from app import App
+from persistance.db_context import init_db
+
 
 def main():
-    print("Hello durka")
+    init_db()
 
-if __name__ == '__main__':
+    root = App()
+    root.mainloop()
+
+
+if __name__ == "__main__":
     main()

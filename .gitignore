@@ -9,3 +9,6 @@
 
 .venv
 .idea
+
+*.db
+/src/app/rendered_templates
