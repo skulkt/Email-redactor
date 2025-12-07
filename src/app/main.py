@@ -1,5 +1,5 @@
-from app import App
-from persistance.db_context import init_db
+from main_window import App
+from persistance import init_db
 
 
 def main():

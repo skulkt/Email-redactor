@@ -11,4 +11,7 @@
 .idea
 
 *.db
-/src/app/rendered_templates
+rendered_templates
+dist
+build
+*.spec
