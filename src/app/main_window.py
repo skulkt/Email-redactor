@@ -1,8 +1,11 @@
+import re
+import openpyxl
+import requests
+
 from customtkinter import *
 from customtkinter import CTkScrollableFrame
 from tkinter import messagebox
-import re
-import openpyxl
+from htmlmin import minify
 
 from persistance import (
     save_template_to_db,
@@ -11,6 +14,8 @@ from persistance import (
     get_template_keys_from_db,
     get_templates,
 )
+
+from dto import *
 
 APP_NAME = "Email Redactor"
 
@@ -75,6 +80,11 @@ class App(CTk):
             master=self.editor_layout, text="Сохранить в виде HTML", state="disabled"
         )
         self.save_mode.pack(pady=(20, 0), padx=(10, 0), side="left")
+
+        self.phishing_switch = CTkSwitch(
+            master=self.editor_layout, text="Фишинг", state="disabled"
+        )
+        self.phishing_switch.pack(pady=(20, 0), padx=(10, 0), side="left")
 
         self.save_html_btn = CTkButton(
             master=self.editor_layout,
@@ -195,6 +205,7 @@ class App(CTk):
         self.save_html_btn.configure(state="normal")
         self.save_mode.configure(state="normal")
         self.add_template_options_btn.configure(state="normal")
+        self.phishing_switch.configure(state="normal")
 
     def on_template_selected(self, template_id, name, html):
         self.selected_template_id = template_id
@@ -290,33 +301,10 @@ class App(CTk):
         is_html_save: bool = bool(self.save_mode.get())
 
         if is_html_save:
-            key_value_dict = {}
-
-            for html_key_layout in self.options_container.winfo_children():
-                labels = [
-                    w
-                    for w in html_key_layout.winfo_children()
-                    if isinstance(w, CTkLabel)
-                ]
-                textboxes = [
-                    w
-                    for w in html_key_layout.winfo_children()
-                    if isinstance(w, CTkTextbox)
-                ]
-
-                if labels and textboxes:
-                    key_text = labels[1].cget("text")
-                    value_text = textboxes[0].get("1.0", "end").strip()
-                    key_value_dict[key_text] = value_text
-
             templates_path = "rendered_templates"
             os.makedirs(templates_path, exist_ok=True)
 
-            rendered_html = self.template_html
-
-            for key, value in key_value_dict.items():
-                pattern = r"\{\{\s*" + re.escape(key) + r"\s*\}\}"
-                rendered_html = re.sub(pattern, value, rendered_html)
+            rendered_html = self._render_html()
 
             save_path = os.path.join(templates_path, f"{self.template_name}.html")
             with open(save_path, "w", encoding="utf-8") as f:
@@ -324,9 +312,54 @@ class App(CTk):
 
             messagebox.showinfo(title="Готово", message=f"Файл сохранён:\n{save_path}")
         else:
-            messagebox.showerror(
-                title="Ошибка", message=f"Метод отправки на сервер не реализован"
-            )
+            url = f"http://localhost:8052/api/v1/lessons/content/"
+            items = [{
+                "is_phishing": bool(self.phishing_switch.get()),
+                "html": minify(self._render_html(), remove_comments=True, remove_empty_space=True)
+            }]
+
+            options = ContentOptions(options=items)
+
+            game_content = GameContentDto(data=options, type="PHISHING")
+
+            result = requests.post(url=url ,data=game_content.model_dump_json(), headers={"Content-Type": "application/json"})
+
+            try:
+                result.raise_for_status()
+            except requests.exceptions.HTTPError:
+                messagebox.showerror(title="Ошибка", message=f"Код: {result.status_code}")
+
+
+            messagebox.showinfo(title="Успех", message="Контент сохранён")
+
+
+    def _render_html(self):
+        key_value_dict = {}
+
+        for html_key_layout in self.options_container.winfo_children():
+            labels = [
+                w
+                for w in html_key_layout.winfo_children()
+                if isinstance(w, CTkLabel)
+            ]
+            textboxes = [
+                w
+                for w in html_key_layout.winfo_children()
+                if isinstance(w, CTkTextbox)
+            ]
+
+            if labels and textboxes:
+                key_text = labels[1].cget("text")
+                value_text = textboxes[0].get("1.0", "end").strip()
+                key_value_dict[key_text] = value_text
+
+        rendered_html = self.template_html
+
+        for key, value in key_value_dict.items():
+            pattern = r"\{\{\s*" + re.escape(key) + r"\s*\}\}"
+            rendered_html = re.sub(pattern, value, rendered_html)
+
+        return rendered_html
 
 
 set_default_color_theme("green")
